@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>parkrun Australia — Attendance Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #f9f8f6;
+    --surface:   #ffffff;
+    --border:    #e8e5e0;
+    --text:      #1a1917;
+    --muted:     #7a7570;
+    --accent:    #1a6b45;
+    --accent-lt: #e6f3ec;
+    --danger:    #c0392b;
+    --danger-lt: #fdf0ee;
+    --warn-lt:   #fdf6e3;
+    --warn:      #8a6800;
+    --blue:      #1e5fa8;
+    --blue-lt:   #e8f0fb;
+    --chart-bar: rgba(30, 95, 168, 0.55);
+    --chart-line:#1a6b45;
+    --radius:    6px;
+    --radius-lg: 10px;
+  }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 15px;
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+
+  header {
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    padding: 0 2rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    height: 58px;
+  }
+
+  header .logo {
+    font-size: 15px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    color: var(--text);
+  }
+
+  header .logo span {
+    color: var(--accent);
+  }
+
+  header .badge {
+    font-size: 11px;
+    background: var(--accent-lt);
+    color: var(--accent);
+    padding: 2px 8px;
+    border-radius: 20px;
+    font-weight: 500;
+  }
+
+  main {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 2rem 1.5rem 4rem;
+  }
+
+  .intro {
+    margin-bottom: 2rem;
+  }
+
+  .intro h1 {
+    font-size: 22px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+
+  .intro p {
+    font-size: 14px;
+    color: var(--muted);
+  }
+
+  /* Search */
+  .search-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1.25rem 1.5rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .search-label {
+    font-size: 12px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+
+  .search-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .search-row input {
+    flex: 1;
+    min-width: 200px;
+    font-family: 'DM Mono', monospace;
+    font-size: 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 9px 12px;
+    background: var(--bg);
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.15s;
+  }
+
+  .search-row input:focus {
+    border-color: var(--accent);
+  }
+
+  .search-row input::placeholder { color: var(--muted); }
+
+  .btn {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    padding: 9px 18px;
+    border-radius: var(--radius);
+    border: 1px solid var(--accent);
+    background: var(--accent);
+    color: #fff;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: opacity 0.15s;
+  }
+
+  .btn:hover { opacity: 0.85; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .btn-ghost {
+    background: transparent;
+    border-color: var(--border);
+    color: var(--muted);
+  }
+
+  .examples {
+    margin-top: 10px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .examples code {
+    font-family: 'DM Mono', monospace;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    padding: 1px 5px;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: border-color 0.15s;
+  }
+
+  .examples code:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Status */
+  .status {
+    font-size: 13px;
+    color: var(--muted);
+    min-height: 20px;
+    margin-bottom: 1.25rem;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .status.error { color: var(--danger); }
+  .status.loading::before {
+    content: '';
+    display: inline-block;
+    width: 12px; height: 12px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Metrics */
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 10px;
+    margin-bottom: 1.5rem;
+  }
+
+  .metric {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1rem 1.1rem;
+  }
+
+  .metric-label {
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+
+  .metric-value {
+    font-size: 26px;
+    font-weight: 500;
+    letter-spacing: -0.03em;
+    color: var(--text);
+    line-height: 1;
+  }
+
+  .metric-sub {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+
+  /* Chart area */
+  .chart-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1.25rem 1.5rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1rem;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .card-title {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text);
+  }
+
+  .legend {
+    display: flex;
+    gap: 14px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .legend span {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .leg-dot {
+    width: 10px; height: 10px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+
+  .chart-wrapper {
+    position: relative;
+    width: 100%;
+    height: 300px;
+  }
+
+  /* Range filter */
+  .filter-row {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 1.25rem;
+    flex-wrap: wrap;
+  }
+
+  .filter-btn {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 12px;
+    padding: 5px 12px;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .filter-btn.active, .filter-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-lt);
+  }
+
+  /* Table */
+  .table-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+
+  .table-scroll { overflow-x: auto; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+
+  thead th {
+    padding: 10px 14px;
+    text-align: left;
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  thead th:hover { color: var(--text); }
+
+  tbody tr { transition: background 0.1s; }
+  tbody tr:hover { background: var(--bg); }
+  tbody td {
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+    white-space: nowrap;
+  }
+  tbody tr:last-child td { border-bottom: none; }
+
+  td.num { font-family: 'DM Mono', monospace; color: var(--muted); font-size: 12px; }
+  td.finishers { font-weight: 500; }
+
+  .pill {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 500;
+    padding: 2px 8px;
+    border-radius: 20px;
+  }
+  .pill.high  { background: var(--accent-lt); color: var(--accent); }
+  .pill.low   { background: var(--danger-lt); color: var(--danger); }
+  .pill.avg   { background: var(--blue-lt);   color: var(--blue);   }
+  .pill.warn  { background: var(--warn-lt);   color: var(--warn);   }
+
+  .empty-state {
+    text-align: center;
+    padding: 4rem 2rem;
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  .empty-state svg {
+    display: block;
+    margin: 0 auto 1rem;
+    opacity: 0.3;
+  }
+
+  /* Tabs */
+  .tabs {
+    display: flex;
+    gap: 2px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 3px;
+    width: fit-content;
+  }
+
+  .tab {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    padding: 5px 14px;
+    border-radius: 4px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .tab.active {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+
+  #dashboard { display: none; }
+
+  footer {
+    text-align: center;
+    font-size: 12px;
+    color: var(--muted);
+    padding: 2rem 0 1rem;
+    border-top: 1px solid var(--border);
+    margin-top: 3rem;
+  }
+
+  footer a { color: var(--accent); text-decoration: none; }
+
+  @media (max-width: 600px) {
+    header { padding: 0 1rem; }
+    main { padding: 1.25rem 1rem 3rem; }
+    .metric-value { font-size: 22px; }
+    .chart-wrapper { height: 220px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">parkrun <span>AU</span></div>
+  <div class="badge">Attendance Dashboard</div>
+</header>
+
+<main>
+  <div class="intro">
+    <h1>Event attendance</h1>
+    <p>Search for any Australian parkrun event to explore weekly finisher counts over time.</p>
+  </div>
+
+  <div class="search-card">
+    <div class="search-label">Event name</div>
+    <div class="search-row">
+      <input type="text" id="eventInput" placeholder="e.g. newfarm, parklands, bondi" autocomplete="off" spellcheck="false" />
+      <button class="btn" id="loadBtn" onclick="loadEvent()">Load</button>
+    </div>
+    <div class="examples">
+      Try: 
+      <code onclick="quickLoad('newfarm')">newfarm</code>
+      <code onclick="quickLoad('parklands')">parklands</code>
+      <code onclick="quickLoad('southbank')">southbank</code>
+      <code onclick="quickLoad('bondi')">bondi</code>
+      <code onclick="quickLoad('bushy')">bushy</code>
+      — use the slug from the parkrun URL
+    </div>
+  </div>
+
+  <div class="status" id="status">Enter an event name above to get started</div>
+
+  <div id="dashboard">
+
+    <div class="metrics">
+      <div class="metric">
+        <div class="metric-label">Events run</div>
+        <div class="metric-value" id="m-events">—</div>
+        <div class="metric-sub">since first event</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Total finishers</div>
+        <div class="metric-value" id="m-finishers">—</div>
+        <div class="metric-sub">all time</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Weekly average</div>
+        <div class="metric-value" id="m-avg">—</div>
+        <div class="metric-sub">finishers per event</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Record week</div>
+        <div class="metric-value" id="m-best">—</div>
+        <div class="metric-sub" id="m-best-date">finishers</div>
+      </div>
+    </div>
+
+    <div class="filter-row" id="filterRow"></div>
+
+    <div class="chart-card">
+      <div class="card-header">
+        <div class="card-title">Weekly finishers</div>
+        <div class="legend">
+          <span><span class="leg-dot" style="background:rgba(30,95,168,0.55)"></span>Finishers</span>
+          <span><span class="leg-dot" style="background:#1a6b45"></span>12-wk average</span>
+        </div>
+      </div>
+      <div class="chart-wrapper">
+        <canvas id="attendChart" role="img" aria-label="Bar chart showing weekly parkrun attendance"></canvas>
+      </div>
+    </div>
+
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;flex-wrap:wrap;gap:10px;">
+      <div class="tabs">
+        <button class="tab active" onclick="setView('table')">All results</button>
+        <button class="tab" onclick="setView('top')">Top 10</button>
+      </div>
+      <div style="font-size:12px;color:var(--muted)" id="tableCount"></div>
+    </div>
+
+    <div class="table-card">
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th onclick="sortTable('num')"># ↕</th>
+              <th onclick="sortTable('date')">Date ↕</th>
+              <th onclick="sortTable('finishers')">Finishers ↕</th>
+              <th onclick="sortTable('volunteers')">Volunteers ↕</th>
+              <th>Trend</th>
+            </tr>
+          </thead>
+          <tbody id="histBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<footer>
+  Data sourced from <a href="https://www.parkrun.com.au" target="_blank">parkrun.com.au</a> — free, weekly, community 5k events &nbsp;·&nbsp;
+  Dashboard built for personal reference use
+</footer>
+
+<script>
+let chartInstance = null;
+let allData = [];
+let sortKey = 'num';
+let sortDir = -1;
+let viewMode = 'table';
+let rangeFilter = 'all';
+
+function quickLoad(name) {
+  document.getElementById('eventInput').value = name;
+  loadEvent();
+}
+
+document.getElementById('eventInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') loadEvent();
+});
+
+function setStatus(msg, cls = '') {
+  const el = document.getElementById('status');
+  el.textContent = msg;
+  el.className = 'status' + (cls ? ' ' + cls : '');
+}
+
+async function loadEvent() {
+  const raw = document.getElementById('eventInput').value.trim().toLowerCase().replace(/\s+/g, '');
+  if (!raw) return;
+  const btn = document.getElementById('loadBtn');
+  btn.disabled = true;
+  setStatus('Fetching event data…', 'loading');
+  document.getElementById('dashboard').style.display = 'none';
+
+  const url = `https://www.parkrun.com.au/${raw}/results/eventhistory/`;
+
+  try {
+    const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`;
+    const r = await fetch(proxyUrl, { signal: AbortSignal.timeout(15000) });
+    if (!r.ok) throw new Error('proxy error');
+    const j = await r.json();
+    const data = parseHTML(j.contents);
+    if (data.length) { renderDashboard(data, raw); return; }
+  } catch (_) {}
+
+  try {
+    await fetchViaAPI(url, raw);
+  } catch (e) {
+    setStatus(`Could not load "${raw}". Check the event slug matches the parkrun URL (e.g. "newfarm" from parkrun.com.au/newfarm/).`, 'error');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function parseHTML(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const data = [];
+  doc.querySelectorAll('table tbody tr').forEach(row => {
+    const cells = row.querySelectorAll('td');
+    if (cells.length < 3) return;
+    const num = parseInt(cells[0]?.textContent?.trim()) || 0;
+    const date = cells[1]?.textContent?.trim() || '';
+    const finishers = parseInt(cells[2]?.textContent?.trim().replace(/,/g, '')) || 0;
+    const volunteers = parseInt(cells[3]?.textContent?.trim().replace(/,/g, '')) || 0;
+    if (finishers > 0) data.push({ num, date, finishers, volunteers });
+  });
+  return data;
+}
+
+async function fetchViaAPI(url, eventName) {
+  setStatus('Searching for event data…', 'loading');
+  const resp = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 4000,
+      tools: [{ type: 'web_search_20250305', name: 'web_search' }],
+      system: `Extract parkrun event history data. Use web search to find the event history for the parkrun event at the given URL.
+Respond ONLY with a raw JSON array (no markdown, no backticks):
+[{"num":1,"date":"01/01/2022","finishers":150,"volunteers":20},...]
+Include ALL events found. If not found respond: {"error":"not found"}`,
+      messages: [{ role: 'user', content: `Get event history data for parkrun event: "${eventName}" at ${url}` }]
+    })
+  });
+  const data = await resp.json();
+  const text = (data?.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+  const clean = text.replace(/```json|```/g, '').trim();
+  const s = clean.indexOf('['), e = clean.lastIndexOf(']');
+  if (s !== -1 && e !== -1) {
+    const parsed = JSON.parse(clean.slice(s, e + 1));
+    if (parsed.length > 0) { renderDashboard(parsed, eventName); return; }
+  }
+  throw new Error('no data');
+}
+
+function renderDashboard(data, eventName) {
+  const sorted = [...data].sort((a, b) => a.num - b.num);
+  allData = sorted;
+  rangeFilter = 'all';
+
+  const total = sorted.reduce((s, d) => s + d.finishers, 0);
+  const avg = Math.round(total / sorted.length);
+  const best = sorted.reduce((b, d) => d.finishers > b.finishers ? d : b, sorted[0]);
+
+  document.getElementById('m-events').textContent = sorted.length.toLocaleString();
+  document.getElementById('m-finishers').textContent = total.toLocaleString();
+  document.getElementById('m-avg').textContent = avg.toLocaleString();
+  document.getElementById('m-best').textContent = best.finishers.toLocaleString();
+  document.getElementById('m-best-date').textContent = best.date || 'record';
+
+  buildFilters(sorted);
+  renderChart(sorted);
+  renderTable(sorted);
+
+  setStatus(`Loaded ${sorted.length} events for ${eventName} parkrun`);
+  document.getElementById('dashboard').style.display = '';
+  document.getElementById('loadBtn').disabled = false;
+}
+
+function buildFilters(data) {
+  const row = document.getElementById('filterRow');
+  const n = data.length;
+  const ranges = [
+    { label: 'All time', key: 'all' },
+    { label: 'Last 52', key: '52', count: 52 },
+    { label: 'Last 26', key: '26', count: 26 },
+    { label: 'Last 12', key: '12', count: 12 },
+  ].filter(r => !r.count || r.count < n);
+
+  row.innerHTML = ranges.map(r =>
+    `<button class="filter-btn${r.key === rangeFilter ? ' active' : ''}" onclick="applyFilter('${r.key}')">${r.label}</button>`
+  ).join('');
+}
+
+function applyFilter(key) {
+  rangeFilter = key;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b.textContent.toLowerCase().includes(key) || (key === 'all' && b.textContent === 'All time')));
+  const slice = key === 'all' ? allData : allData.slice(-parseInt(key));
+  renderChart(slice);
+  renderTable(slice);
+}
+
+function renderChart(data) {
+  const labels = data.map(d => d.date || `#${d.num}`);
+  const finishers = data.map(d => d.finishers);
+  const movAvg = finishers.map((_, i) => {
+    const w = finishers.slice(Math.max(0, i - 5), i + 7);
+    return Math.round(w.reduce((a, b) => a + b, 0) / w.length);
+  });
+
+  if (chartInstance) chartInstance.destroy();
+  chartInstance = new Chart(document.getElementById('attendChart'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Finishers',
+          data: finishers,
+          backgroundColor: 'rgba(30,95,168,0.50)',
+          borderColor: 'rgba(30,95,168,0.8)',
+          borderWidth: 1,
+          order: 2
+        },
+        {
+          label: '12-wk avg',
+          data: movAvg,
+          type: 'line',
+          borderColor: '#1a6b45',
+          backgroundColor: 'transparent',
+          borderWidth: 2,
+          pointRadius: 0,
+          tension: 0.4,
+          order: 1
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            title: ctx => `Event #${data[ctx[0].dataIndex]?.num} — ${ctx[0].label}`,
+            label: ctx => ` ${ctx.dataset.label}: ${ctx.parsed.y.toLocaleString()}`
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { maxTicksLimit: 10, maxRotation: 45, font: { size: 11 }, color: '#7a7570' },
+          grid: { display: false },
+          border: { color: '#e8e5e0' }
+        },
+        y: {
+          beginAtZero: true,
+          ticks: { callback: v => v.toLocaleString(), font: { size: 11 }, color: '#7a7570' },
+          grid: { color: 'rgba(0,0,0,0.05)' },
+          border: { color: '#e8e5e0', dash: [3, 3] }
+        }
+      }
+    }
+  });
+}
+
+function renderTable(data) {
+  const avg = Math.round(data.reduce((s, d) => s + d.finishers, 0) / data.length);
+  const best = Math.max(...data.map(d => d.finishers));
+
+  const display = viewMode === 'top'
+    ? [...data].sort((a, b) => b.finishers - a.finishers).slice(0, 10)
+    : [...data].sort((a, b) => sortDir * (a[sortKey] > b[sortKey] ? 1 : -1));
+
+  document.getElementById('tableCount').textContent = `${display.length} of ${data.length} events`;
+
+  document.getElementById('histBody').innerHTML = display.map(d => {
+    const tier = d.finishers >= best * 0.9 ? 'high' : d.finishers < avg * 0.7 ? 'low' : d.finishers >= avg * 1.2 ? 'warn' : 'avg';
+    const label = { high: 'record', low: 'quiet', warn: 'busy', avg: 'typical' }[tier];
+    return `<tr>
+      <td class="num">#${d.num}</td>
+      <td>${d.date}</td>
+      <td class="finishers">${d.finishers.toLocaleString()}</td>
+      <td style="color:var(--muted)">${d.volunteers ? d.volunteers.toLocaleString() : '—'}</td>
+      <td><span class="pill ${tier}">${label}</span></td>
+    </tr>`;
+  }).join('');
+}
+
+function sortTable(key) {
+  if (sortKey === key) sortDir *= -1; else { sortKey = key; sortDir = -1; }
+  const slice = rangeFilter === 'all' ? allData : allData.slice(-parseInt(rangeFilter));
+  renderTable(slice);
+}
+
+function setView(v) {
+  viewMode = v;
+  document.querySelectorAll('.tab').forEach((t, i) => t.classList.toggle('active', (i === 0 && v === 'table') || (i === 1 && v === 'top')));
+  const slice = rangeFilter === 'all' ? allData : allData.slice(-parseInt(rangeFilter));
+  renderTable(slice);
+}
+</script>
+</body>
+</html>
